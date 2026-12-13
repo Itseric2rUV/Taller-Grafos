@@ -1,9 +1,9 @@
-# Integrante1: [PrimerNombre SegundoApellido] – [código1]
-# Integrante2: [PrimerNombre SegundoApellido] – [código2]
-# Integrante3: [PrimerNombre SegundoApellido] – [código3]
+# Integrante1: Andres Rios – 2559770
+# Integrante2: Santiago Restrepo – 2559949
+# Integrante3: Jhon Velez – 2559887
 
 # Docente: Luis Germán Toro Pareja
-# Número de grupo: [completar]
+# Número de grupo: 51
 # Laboratorio 5
 #
 # Parte de la Persona 1: Dijkstra (selección lineal y heapq), BFS, DFS y pruebas mínimas.
