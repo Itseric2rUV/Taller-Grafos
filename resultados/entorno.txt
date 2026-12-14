@@ -1,0 +1,8 @@
+Fecha: 2026-12-14 08:54:52
+Sistema operativo: Linux 6.8.0-60-generic
+Procesador: Intel(R) Core(TM) i3-3227U CPU @ 1.90GHz
+Núcleos lógicos: 4
+Python: 3.12.3
+Estructura de datos: lista de adyacencia (dict nodo -> lista de (vecino, peso))
+Repeticiones por medición: 30 (más 3 de calentamiento sin registrar)
+Reloj: time.perf_counter_ns(); recolector de basura desactivado durante la medición
