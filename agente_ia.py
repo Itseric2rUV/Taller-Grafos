@@ -19,6 +19,7 @@ import contextlib
 import csv
 import io
 import json
+import math
 import re
 import statistics
 import sys
@@ -145,12 +146,114 @@ def formatear_resultados_v2(resultado, origen, destino):
         f"{', '.join(resultado['nodos_extraidos'])}."
     )
 
+# Último resultado de Dijkstra, para responder preguntas sin nodos ("¿cuál es el costo total?").
+ULTIMO = None
+
+# Descripción: detecta consultas sobre el efecto de cambiar el peso de una arista (ej: "arista D-F").
+# Parámetros: consulta (texto del usuario), grafo (dict de adyacencia).
+# Resultado esperado: (a, b, nuevo_peso o None, resto_del_texto) o None si no es ese tipo de consulta.
+def detectar_cambio_de_arista(consulta, grafo):
+    patron = re.search(r"arista\s+([A-Za-z])\s*[-\u2013\u2014]\s*([A-Za-z])", consulta, re.IGNORECASE)
+    if not patron:
+        return None
+    a, b = patron.group(1).upper(), patron.group(2).upper()
+    if a not in grafo or not any(v == b for v, _ in grafo[a]):
+        return None
+    resto = consulta[patron.end():]
+    numero = re.search(r"(\d+(?:[.,]\d+)?)", resto)
+    nuevo = None
+    if numero:
+        valor = float(numero.group(1).replace(",", "."))
+        nuevo = int(valor) if valor.is_integer() else valor
+    return a, b, nuevo, consulta[:patron.start()] + " " + resto
+
+# Descripción: explica con datos de Python qué pasa si cambia el peso de la arista a-b.
+# Parámetros: grafo, a, b (extremos de la arista), nuevo (peso nuevo o None), origen y destino de la ruta.
+# Resultado esperado: (texto, resultado de Dijkstra que se muestra). Todo lo calcula Dijkstra, no el modelo.
+def explicar_cambio_de_arista(grafo, a, b, nuevo, origen, destino):
+    actual = dijkstra(grafo, origen, destino)
+    peso = next(w for v, w in grafo[a] if v == b)
+    if nuevo is not None:
+        cambiado = dijkstra(con_peso(grafo, a, b, nuevo), origen, destino)
+        if not cambiado["existe_ruta"]:
+            return f"No existe ruta entre {origen} y {destino}.", cambiado
+        igual = cambiado["ruta"] == actual["ruta"]
+        texto = (f"La arista {a}-{b} pasa de {peso} a {nuevo}. Antes la ruta de menor costo {origen}->{destino} era "
+                 f"{' -> '.join(actual['ruta'])} con costo {actual['costo']}. Ahora es "
+                 f"{' -> '.join(cambiado['ruta'])} con costo {cambiado['costo']}"
+                 f"{' (la ruta no cambia)' if igual else ''}.")
+        return texto, cambiado
+    pares = list(zip(actual["ruta"], actual["ruta"][1:]))
+    usa = (a, b) in pares or (b, a) in pares
+    texto = (f"La arista {a}-{b} pesa {peso}. La ruta de menor costo {origen}->{destino} es "
+             f"{' -> '.join(actual['ruta'])} con costo {actual['costo']}")
+    if not usa:
+        return texto + f" y no usa esa arista, así que aumentar su peso no cambia la ruta.", actual
+    alterna = dijkstra(con_peso(grafo, a, b, 10 ** 9), origen, destino)
+    if not alterna["existe_ruta"] or alterna["costo"] >= 10 ** 9:
+        return texto + " y usa esa arista; no hay ruta alterna, así que aumentar su peso solo sube el costo.", actual
+    umbral = peso + (alterna["costo"] - actual["costo"])
+    texto += (f" y usa esa arista. Si aumenta por encima de {umbral}, la mejor ruta pasa a ser "
+              f"{' -> '.join(alterna['ruta'])} con costo {alterna['costo']}. "
+              f"Hasta {umbral} se mantiene la ruta actual.")
+    return texto, actual
+
+# Descripción: responde preguntas sin nodos (costo, nodos seleccionados, relajaciones, ruta) con el último resultado.
+# Parámetros: consulta (texto), grafo. Si no hay resultado previo usa P -> V.
+# Resultado esperado: dict de respuesta igual al de atender_consulta, o None si la pregunta no es de ese tipo.
+def responder_con_ultimo(consulta, grafo, inicio_total):
+    global ULTIMO
+    t = consulta.lower()
+    if "costo" in t or "cuesta" in t:
+        campo = "costo"
+    elif "nodos" in t or "seleccion" in t or "extra" in t:
+        campo = "nodos"
+    elif "relaj" in t:
+        campo = "relajaciones"
+    elif "ruta" in t or "camino" in t:
+        campo = "ruta"
+    else:
+        return None
+    if ULTIMO is None:
+        ULTIMO = ("P", "V", dijkstra(grafo, "P", "V"))
+    origen, destino, r = ULTIMO
+    if not r["existe_ruta"]:
+        texto = f"No existe ruta entre {origen} y {destino}."
+    elif campo == "costo":
+        texto = f"El costo total de la ruta {' -> '.join(r['ruta'])} es {r['costo']} metros simulados."
+    elif campo == "nodos":
+        texto = (f"Dijkstra ({origen} -> {destino}) seleccionó los nodos en este orden: "
+                 f"{', '.join(r['nodos_extraidos'])}.")
+    elif campo == "relajaciones":
+        texto = f"Dijkstra ({origen} -> {destino}) hizo {r['relajaciones']} relajaciones exitosas."
+    else:
+        texto = (f"La ruta de menor costo entre {origen} y {destino} es {' -> '.join(r['ruta'])} "
+                 f"con costo {r['costo']}.")
+    total = (time.perf_counter_ns() - inicio_total) / 1e6
+    return {"respuesta": texto, "respuesta_modelo": texto, "respaldo": False, "problemas": [],
+            "resultado": r, "origen": origen, "destino": destino, "ms_algoritmo": 0.0, "ms_total": total}
+
 # Procesa la consulta, calcula la ruta con Dijkstra y prepara la respuesta del agente.
 # Si se detectan errores en el texto del modelo, puede utilizar el respaldo de Python.
 def atender_consulta(consulta, grafo):
+    global ULTIMO
     inicio_total = time.perf_counter_ns()
+    cambio = detectar_cambio_de_arista(consulta, grafo)
+    if cambio:  # "¿Qué pasa si aumento el peso de la arista D-F?": no es una consulta de ruta D->F
+        a, b, nuevo, resto = cambio
+        origen, destino = extraer_nodos(resto, grafo) or ("P", "V")
+        inicio = time.perf_counter_ns()
+        texto, resultado = explicar_cambio_de_arista(grafo, a, b, nuevo, origen, destino)
+        ms_algoritmo = (time.perf_counter_ns() - inicio) / 1e6
+        ULTIMO = (origen, destino, resultado)
+        return {"respuesta": texto, "respuesta_modelo": texto, "respaldo": False, "problemas": [],
+                "resultado": resultado, "origen": origen, "destino": destino, "ms_algoritmo": ms_algoritmo,
+                "ms_total": (time.perf_counter_ns() - inicio_total) / 1e6}
     nodos = extraer_nodos(consulta, grafo)
     if nodos is None:
+        respuesta_ultimo = responder_con_ultimo(consulta, grafo, inicio_total)
+        if respuesta_ultimo:
+            return respuesta_ultimo
         respuesta = consultar_ollama(PROMPT_CONCEPTO, consulta)
         total = (time.perf_counter_ns() - inicio_total) / 1e6
         return {"respuesta": respuesta, "respuesta_modelo": respuesta, "respaldo": False,
@@ -160,6 +263,7 @@ def atender_consulta(consulta, grafo):
     inicio = time.perf_counter_ns()
     resultado = dijkstra(grafo, origen, destino)
     ms_algoritmo = (time.perf_counter_ns() - inicio) / 1e6
+    ULTIMO = (origen, destino, resultado)
     if VERSION_PROMPT == "v1":
         datos = formatear_resultados_v1(resultado, origen, destino)
         respuesta = consultar_ollama(PROMPT_EXPLICAR_V1, f"Consulta: {consulta}\n\n{datos}")
@@ -383,6 +487,8 @@ def main():
         elif orden[0] == "peso" and len(orden) == 4:
             try:
                 nuevo = float(orden[3])
+                if not math.isfinite(nuevo):
+                    raise ValueError("El peso debe ser un número finito")
                 if nuevo < 0:
                     raise ValueError("Dijkstra no admite pesos negativos")
                 nuevo = int(nuevo) if nuevo.is_integer() else nuevo  # 400.0 -> 400 (el costo sigue entero)
