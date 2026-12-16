@@ -204,6 +204,11 @@ def explicar_cambio_de_arista(grafo, a, b, nuevo, origen, destino):
 def responder_con_ultimo(consulta, grafo, inicio_total):
     global ULTIMO
     t = consulta.lower()
+    # Las preguntas conceptuales ("¿por qué BFS no garantiza el menor costo?") van al modelo
+    conceptuales = ("por qué", "por que", "porque", "diferencia", "bfs", "dfs", "kruskal",
+                    "prim", "fleury", "flujo", "negativ")
+    if any(palabra in t for palabra in conceptuales):
+        return None
     if "costo" in t or "cuesta" in t:
         campo = "costo"
     elif "nodos" in t or "seleccion" in t or "extra" in t:
