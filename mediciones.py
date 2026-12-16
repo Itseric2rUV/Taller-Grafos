@@ -29,8 +29,8 @@ import matplotlib.pyplot as plt
 from dijkstra_taller5 import GRAFO, bfs, dfs, dijkstra, dijkstra_heap
 from generar_grafos import aristas_de, cargar, densidad
 
-REPETICIONES = 30  # el enunciado pide al menos 10
-CALENTAMIENTO = 3  # ejecuciones previas que no se registran
+REPETICIONES = 30  
+CALENTAMIENTO = 3  
 GRAFOS = [8, 50, 100, 500]
 ALGORITMOS = {
     "Dijkstra lineal": dijkstra,
@@ -39,11 +39,8 @@ ALGORITMOS = {
     "DFS": dfs,
 }
 
-
-# Descripción de la función: encuentra el nodo más lejano al origen (para que Dijkstra tenga que recorrer casi todo el grafo).
-# Parámetros: grafo (dict de adyacencia), origen.
-# Resultado esperado: nombre del nodo con mayor distancia mínima desde el origen.
-#   Usa su propio Dijkstra completo, solo para escoger el destino; no entra en las mediciones.
+# Busca el nodo que queda a mayor distancia mínima desde el origen.
+# Se utiliza para escoger el destino de las pruebas, no para medir tiempos.
 def nodo_mas_lejano(grafo, origen):
     dist = {n: float("inf") for n in grafo}
     dist[origen] = 0
@@ -58,19 +55,13 @@ def nodo_mas_lejano(grafo, origen):
                 heapq.heappush(cola, (dist[v], v))
     return max(dist, key=dist.get)
 
-
-# Descripción de la función: mide una vez el tiempo de un algoritmo con perf_counter_ns.
-# Parámetros: funcion (algoritmo), grafo, origen, destino.
-# Resultado esperado: tiempo en nanosegundos. No incluye impresión ni generación del grafo.
+# Ejecuta el algoritmo y registra cuánto tarda en completarse.
 def medir_una_vez(funcion, grafo, origen, destino):
     inicio = time.perf_counter_ns()
     funcion(grafo, origen, destino)
     return time.perf_counter_ns() - inicio
 
-
-# Descripción de la función: escribe el archivo con el hardware, SO, versión de Python y estructura de datos.
-# Parámetros: ruta del archivo.
-# Resultado esperado: archivo de texto con el entorno de la medición.
+# Guarda las características del equipo y la configuración utilizada en las pruebas.
 def registrar_entorno(ruta):
     cpu = platform.processor() or "desconocido"
     try:
@@ -94,10 +85,7 @@ def registrar_entorno(ruta):
     with open(ruta, "w", encoding="utf-8") as f:
         f.write("\n".join(lineas) + "\n")
 
-
-# Descripción de la función: dibuja las gráficas a partir de las filas del resumen.
-# Parámetros: resumen (lista de dicts con vertices, algoritmo, mediana_ms), carpeta de salida.
-# Resultado esperado: dos PNG: tiempo vs tamaño (escala log-log) y barras por tamaño.
+# Genera las gráficas para comparar los tiempos de ejecución de los algoritmos.
 def graficar(resumen, carpeta):
     tamanos = sorted({fila["vertices"] for fila in resumen})
     plt.figure(figsize=(7, 4.5))
@@ -130,9 +118,7 @@ def graficar(resumen, carpeta):
     plt.savefig(os.path.join(carpeta, "grafica_barras.png"), dpi=150)
     plt.close()
 
-
-# Descripción de la función: ejecuta todo el protocolo de medición y escribe CSV, entorno y gráficas.
-# Parámetros: ninguno. Resultado esperado: archivos en la carpeta resultados/.
+# Ejecuta las mediciones y guarda los resultados en archivos CSV y gráficas.
 def main():
     carpeta = "resultados"
     os.makedirs(carpeta, exist_ok=True)

@@ -16,16 +16,12 @@ import random
 
 from dijkstra_taller5 import GRAFO
 
-SEMILLA = 2026  # misma semilla: los grafos son siempre los mismos
+SEMILLA = 2026  
 TAMANOS = [50, 100, 500]
-PESO_MIN, PESO_MAX = 100, 700  # metros simulados, parecidos a los del grafo original
-EXTRA_POR_NODO = 1.5  # aristas extra por nodo además del árbol base (densidad moderada)
+PESO_MIN, PESO_MAX = 100, 700 
+EXTRA_POR_NODO = 1.5  
 
-
-# Descripción de la función: convierte una lista de adyacencia en lista de aristas únicas (u, v, peso).
-# Parámetros: grafo (dict de adyacencia no dirigido).
-# Resultado esperado: lista de tuplas (u, v, peso) sin duplicar la arista inversa.
-# Ejemplo: aristas_de(GRAFO)[0] -> ("P", "A", 350)
+# Obtiene las aristas del grafo sin repetir las conexiones en sentido inverso.
 def aristas_de(grafo):
     vistas = set()
     aristas = []
@@ -48,12 +44,8 @@ def a_adyacencia(nodos, aristas):
         grafo[v].append((u, w))
     return grafo
 
-
-# Descripción de la función: genera un grafo aleatorio CONEXO con pesos positivos.
-# Parámetros: n (número de vértices), semilla (para reproducibilidad).
-# Resultado esperado: dict de adyacencia con nodos "N0".."N{n-1}".
-#   Primero se crea un árbol aleatorio (garantiza conexidad) y luego se agregan aristas extra.
-# Ejemplo: len(generar_grafo(50, 1)) -> 50
+# Genera un grafo aleatorio conectado. Primero crea las conexiones necesarias
+# para que todos los nodos estén comunicados y después agrega algunas aristas.
 def generar_grafo(n, semilla):
     azar = random.Random(semilla)
     nodos = [f"N{i}" for i in range(n)]
@@ -76,19 +68,13 @@ def generar_grafo(n, semilla):
             extra -= 1
     return a_adyacencia(nodos, aristas)
 
-
-# Descripción de la función: calcula la densidad de un grafo no dirigido: 2E / (V(V-1)).
-# Parámetros: grafo (dict de adyacencia).
-# Resultado esperado: número entre 0 y 1.
+# Calcula la densidad del grafo a partir de sus vértices y aristas.
 def densidad(grafo):
     v = len(grafo)
     e = sum(len(vs) for vs in grafo.values()) // 2
     return 2 * e / (v * (v - 1)) if v > 1 else 0.0
 
-
-# Descripción de la función: guarda un grafo como JSON con sus aristas.
-# Parámetros: grafo, ruta del archivo, nota (texto descriptivo).
-# Resultado esperado: archivo JSON creado.
+# Guarda la información del grafo en un archivo JSON.
 def guardar(grafo, ruta, nota):
     datos = {
         "nota": nota,
@@ -100,10 +86,7 @@ def guardar(grafo, ruta, nota):
     with open(ruta, "w", encoding="utf-8") as f:
         json.dump(datos, f, ensure_ascii=False, indent=1)
 
-
-# Descripción de la función: carga un grafo guardado con guardar().
-# Parámetros: ruta del archivo JSON.
-# Resultado esperado: dict de adyacencia (mismo formato que GRAFO).
+# Lee un grafo guardado en JSON y reconstruye su lista de adyacencia.
 def cargar(ruta):
     with open(ruta, encoding="utf-8") as f:
         datos = json.load(f)

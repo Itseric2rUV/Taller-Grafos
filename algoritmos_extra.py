@@ -27,12 +27,8 @@ def _buscar(padre, x):
         x = padre[x]
     return x
 
-
-# Descripción de la función: árbol de expansión mínima con Kruskal (ordena aristas y evita ciclos).
-# Parámetros: grafo (dict de adyacencia no dirigido).
-# Resultado esperado: (lista de aristas (u, v, peso) del árbol, costo total).
-#   Conecta TODOS los vértices con costo total mínimo; no busca el camino más corto entre dos nodos.
-# Ejemplo: kruskal(GRAFO)[1] -> 2000
+# Construye un árbol de expansión mínima seleccionando las aristas
+# de menor peso y evitando formar ciclos.
 def kruskal(grafo):
     padre = {n: n for n in grafo}
     arbol, total = [], 0

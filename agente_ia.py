@@ -6,9 +6,9 @@
 # Número de grupo: 51
 # Laboratorio 5
 #
-# Parte de la Persona 2: agente de IA local (Ollama + qwen2.5:0.5b-instruct).
-# Python calcula con el Dijkstra propio; el modelo SOLO redacta los resultados.
-# Requiere: dijkstra_taller5.py en la misma carpeta y Ollama corriendo en localhost:11434.
+# Agente local que utiliza Ollama para explicar los resultados de Dijkstra.
+# Los cálculos de las rutas se realizan en Python.
+# Se necesita tener Ollama ejecutándose y dijkstra_taller5.py en esta carpeta.
 # Uso:  python agente_ia.py                    (consola interactiva, prompt v2 + respaldo de Python = v3)
 #       python agente_ia.py --prueba           (consistencia v3 -> consistencia_agente_v3.csv)
 #       python agente_ia.py --prueba --sin-guardia (consistencia v2, sin respaldo -> consistencia_agente_v2.csv)
@@ -32,12 +32,12 @@ MODELO = "qwen2.5:0.5b-instruct"
 URL_OLLAMA = "http://localhost:11434/api/chat"
 ARCHIVO_CODIGO = "dijkstra_taller5.py"
 
-# v1 = primera versión (el modelo recibe los datos y explica libremente).
-# v2 = el programa entrega 3 frases ya armadas y el modelo solo las reescribe sin cambiar datos.
+# En la v1 el modelo recibe los datos de Dijkstra y genera la explicación.
+# En la v2 Python prepara las frases y el modelo se encarga de redactarlas.
 VERSION_PROMPT = "v1" if "--v1" in sys.argv else "v2"
-# v3 = prompt v2 + respaldo de Python: si el texto del modelo no coincide con el cálculo de Dijkstra
-# (validación estricta), se muestra el texto armado por Python. La precisión del modelo se sigue
-# midiendo sobre su texto original; el respaldo solo protege lo que ve el usuario.
+# La v3 agrega una comprobación: si la respuesta del modelo contiene errores,
+# se muestra la información preparada directamente por Python.
+# La precisión se sigue calculando sobre la respuesta original del modelo.
 GUARDIA = "--sin-guardia" not in sys.argv and "--v1" not in sys.argv
 ETIQUETA = "v1" if "--v1" in sys.argv else ("v3" if GUARDIA else "v2")
 
@@ -69,11 +69,7 @@ PROMPT_CODIGO = (
     "que las pruebas no respalden."
 )
 
-
-# Descripción de la función: envía mensajes al modelo local de Ollama y devuelve su respuesta.
-# Parámetros: sistema (instrucciones del modelo), usuario (texto de la consulta).
-# Resultado esperado: texto de la respuesta; mensaje de error si Ollama no está disponible.
-# Ejemplo: consultar_ollama("Eres...", "Hola") -> "¡Hola! ¿En qué puedo ayudarte?"
+# Envía la consulta a Ollama y devuelve la respuesta del modelo.
 def consultar_ollama(sistema, usuario):
     cuerpo = {
         "model": MODELO,
@@ -95,11 +91,7 @@ def consultar_ollama(sistema, usuario):
     except (urllib.error.URLError, TimeoutError) as error:
         return f"[Error: no se pudo contactar a Ollama en {URL_OLLAMA}: {error}]"
 
-
-# Descripción de la función: identifica origen y destino en una consulta en lenguaje natural.
-# Parámetros: consulta (texto del usuario), grafo (dict de adyacencia).
-# Resultado esperado: (origen, destino) si se detectan dos nodos válidos; None en otro caso.
-# Ejemplo: extraer_nodos("¿Ruta entre P y V?", GRAFO) -> ("P", "V")
+# Identifica los dos nodos mencionados en la consulta del usuario.
 def extraer_nodos(consulta, grafo):
     texto = consulta.replace("Villa Campestre", "V").replace("Villa", "V")
     texto = texto.replace("Príncipe", "P").replace("Principe", "P")
@@ -119,10 +111,7 @@ def extraer_nodos(consulta, grafo):
     return None
 
 
-# Descripción de la función: copia el grafo cambiando el peso de una arista en ambos sentidos.
-# Parámetros: grafo (dict de adyacencia), a y b (nodos de la arista), nuevo_peso (número).
-# Resultado esperado: nuevo grafo; el original no se modifica. ValueError si la arista no existe.
-# Ejemplo: con_peso(GRAFO, "D", "F", 400) -> grafo con D-F = 400
+# Crea una copia del grafo con el nuevo peso de la arista indicada.
 def con_peso(grafo, a, b, nuevo_peso):
     if not any(v == b for v, _ in grafo.get(a, [])):
         raise ValueError(f"La arista {a}-{b} no existe")
@@ -131,10 +120,7 @@ def con_peso(grafo, a, b, nuevo_peso):
         for n, vecinos in grafo.items()
     }
 
-
-# Descripción de la función: texto de datos para el prompt v1 (datos sueltos que el modelo explica).
-# Parámetros: resultado (dict de dijkstra), origen, destino.
-# Resultado esperado: texto con ruta, costo, nodos seleccionados, relajaciones y distancias.
+# Prepara los resultados de Dijkstra para que el modelo los explique en la v1.
 def formatear_resultados_v1(resultado, origen, destino):
     if not resultado["existe_ruta"]:
         return f"Origen: {origen}. Destino: {destino}. NO existe ruta entre ellos."
@@ -148,10 +134,7 @@ def formatear_resultados_v1(resultado, origen, destino):
         f"Distancias conocidas al terminar (algunas provisionales): {distancias}"
     )
 
-
-# Descripción de la función: texto de datos para el prompt v2 (3 frases ya armadas con los datos).
-# Parámetros: resultado (dict de dijkstra), origen, destino.
-# Resultado esperado: 3 frases (ruta, costo, nodos seleccionados en orden) o aviso de que no hay ruta.
+# Organiza los resultados de Dijkstra en frases que el modelo puede redactar.
 def formatear_resultados_v2(resultado, origen, destino):
     if not resultado["existe_ruta"]:
         return f"No existe ruta entre {origen} y {destino}."
@@ -162,12 +145,8 @@ def formatear_resultados_v2(resultado, origen, destino):
         f"{', '.join(resultado['nodos_extraidos'])}."
     )
 
-
-# Descripción de la función: atiende una consulta: Python ejecuta Dijkstra y el modelo la redacta.
-# Parámetros: consulta (texto), grafo (dict de adyacencia).
-# Resultado esperado: dict con respuesta (la que ve el usuario), respuesta_modelo (texto original),
-#   respaldo (True si se usó el texto de Python), problemas, resultado, origen, destino y tiempos en ms.
-#   Si no hay dos nodos en la consulta, el modelo responde de forma conceptual.
+# Procesa la consulta, calcula la ruta con Dijkstra y prepara la respuesta del agente.
+# Si se detectan errores en el texto del modelo, puede utilizar el respaldo de Python.
 def atender_consulta(consulta, grafo):
     inicio_total = time.perf_counter_ns()
     nodos = extraer_nodos(consulta, grafo)
@@ -201,10 +180,7 @@ def atender_consulta(consulta, grafo):
             "problemas": problemas, "resultado": resultado, "origen": origen,
             "destino": destino, "ms_algoritmo": ms_algoritmo, "ms_total": total}
 
-
-# Descripción de la función: envía al modelo el código fuente de Dijkstra junto con las pruebas.
-# Parámetros: ruta_archivo (archivo .py a revisar).
-# Resultado esperado: observaciones del modelo sobre estructura, lógica y posibles errores.
+# Envía el código de Dijkstra y los resultados de sus pruebas al modelo para que los revise.
 def analizar_codigo(ruta_archivo=ARCHIVO_CODIGO):
     with open(ruta_archivo, encoding="utf-8") as archivo:
         codigo = archivo.read()
@@ -218,12 +194,7 @@ def analizar_codigo(ruta_archivo=ARCHIVO_CODIGO):
     informe = f"{estado}\nSalida de las pruebas:\n{salida.getvalue()}"
     return consultar_ollama(PROMPT_CODIGO, f"CÓDIGO:\n{codigo}\n\nPRUEBAS:\n{informe}")
 
-
-# Descripción de la función: validación del enunciado: ¿la ruta y el costo coinciden con Python?
-# Parámetros: respuesta (texto del agente), ruta (lista de nodos), costo (número).
-# Resultado esperado: True si el costo aparece y la ruta escrita es exactamente la de Python
-#   (si no hay flechas, basta con que los nodos de la ruta aparezcan en orden).
-#   Si no hay ruta, True solo si el agente dice que no existe.
+# Comprueba que la ruta y el costo mencionados por el agente coincidan con Python.
 def validar_respuesta(respuesta, ruta, costo):
     if not ruta:
         return "no existe" in respuesta.lower() or "no hay" in respuesta.lower()
@@ -240,12 +211,8 @@ def validar_respuesta(respuesta, ruta, costo):
             posicion += 1
     return posicion == len(ruta)
 
-
-# Descripción de la función: validación estricta: busca datos inventados o incorrectos en el texto.
-# Parámetros: respuesta (texto del agente), resultado (dict de dijkstra).
-# Resultado esperado: lista de problemas encontrados; lista vacía si la respuesta es consistente.
-#   Revisa: ruta y costo, rutas escritas distintas a la de Python, costos contradictorios,
-#   unidades inexistentes (segundos, km...), números ajenos a los datos y nodos seleccionados.
+# Revisa si la respuesta contiene información que no coincide con los resultados de Python.
+# También comprueba que no incluya rutas, costos o datos que no correspondan.
 def validar_estricta(respuesta, resultado):
     problemas = []
     if not resultado["existe_ruta"]:
@@ -297,12 +264,7 @@ CONSULTAS_PRUEBA = [
     ("¿Cuál es la ruta de menor costo entre Príncipe y Villa Campestre?", ("B", "D", 900)),
 ]
 
-
-# Descripción de la función: ejecuta la prueba de consistencia, imprime resumen y guarda el CSV.
-# Parámetros: ninguno (la versión del prompt sale de VERSION_PROMPT).
-# Resultado esperado: imprime precisión del enunciado y precisión estricta, y guarda
-#   consistencia_agente_<versión>.csv con una fila por consulta.
-# Ejemplo: prueba_consistencia() -> Precisión (ruta y costo): 12/12 = 100.0 %
+# Ejecuta las consultas de prueba, compara las respuestas con Python y guarda los resultados.
 def prueba_consistencia():
     archivo_csv = f"consistencia_agente_{ETIQUETA}.csv"
     filas = []
@@ -310,7 +272,7 @@ def prueba_consistencia():
         grafo = con_peso(GRAFO, *cambio) if cambio else GRAFO
         salida = atender_consulta(consulta, grafo)
         r = salida["resultado"]
-        # La precisión se mide sobre el texto ORIGINAL del modelo, no sobre el respaldo de Python
+        # Se evalúa la respuesta original del modelo, antes de aplicar el respaldo.
         ok_enunciado = validar_respuesta(salida["respuesta_modelo"], r["ruta"], r["costo"])
         problemas = validar_estricta(salida["respuesta_modelo"], r)
         filas.append({
@@ -347,10 +309,7 @@ def prueba_consistencia():
               "(con el respaldo, el texto final coincide con Python por construcción)")
     print(f"Tabla guardada en {archivo_csv}")
 
-
-# Descripción de la función: imprime las precisiones y los tiempos de una lista de filas de resultados.
-# Parámetros: filas (lista de dicts con validacion, validacion_estricta y ms_total_agente), etiqueta (texto).
-# Resultado esperado: imprime precisión del enunciado, precisión estricta y mediana/promedio de tiempos.
+# Muestra los porcentajes de acierto y los tiempos obtenidos en las consultas.
 def imprimir_resumen(filas, etiqueta):
     total = len(filas)
     b = sum(f["validacion"] == "correcto" for f in filas)
@@ -362,12 +321,7 @@ def imprimir_resumen(filas, etiqueta):
     print(f"Tiempo total del agente: mediana {statistics.median(tiempos):.1f} ms, "
           f"promedio {statistics.mean(tiempos):.1f} ms")
 
-
-# Descripción de la función: vuelve a validar un CSV ya generado SIN volver a llamar al modelo.
-# Parámetros: archivo_csv (CSV de una prueba de consistencia anterior).
-# Resultado esperado: guarda <archivo>_revalidado.csv con las columnas de validación recalculadas
-#   (conserva respuestas y tiempos originales) e imprime el resumen.
-# Ejemplo: revalidar("consistencia_agente_v2.csv")
+# Revisa nuevamente las respuestas guardadas en un CSV sin ejecutar el modelo.
 def revalidar(archivo_csv):
     with open(archivo_csv, encoding="utf-8") as archivo:
         filas = list(csv.DictReader(archivo))
@@ -402,9 +356,7 @@ AYUDA = """Comandos:
   prueba              prueba de consistencia (12 consultas) y guarda el CSV
   ayuda / salir"""
 
-
-# Descripción de la función: bucle de consola del agente.
-# Parámetros: ninguno. Resultado esperado: atiende consultas hasta que el usuario escriba "salir".
+# Inicia el agente y permite interactuar con él desde la consola.
 def main():
     if "--revalidar" in sys.argv:
         revalidar(sys.argv[sys.argv.index("--revalidar") + 1])
@@ -456,3 +408,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+

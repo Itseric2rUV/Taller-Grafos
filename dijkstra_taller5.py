@@ -27,11 +27,7 @@ GRAFO = {
     "V": [("E", 350), ("F", 390)],
 }
 
-
-# Descripción de la función: verifica que origen y destino existan y que no haya pesos negativos.
-# Parámetros: grafo (dict de adyacencia), origen y destino (nombres de nodos).
-# Resultado esperado: no devuelve nada; lanza ValueError si algo no es válido.
-# Ejemplo: validar_entrada(GRAFO, "P", "V") -> None
+# Comprueba que los nodos existan y que los pesos sean válidos.
 def validar_entrada(grafo, origen, destino):
     if origen not in grafo:
         raise ValueError(f"El origen '{origen}' no existe en el grafo")
@@ -60,11 +56,7 @@ def reconstruir_ruta(predecesores, origen, destino):
         return []
     return ruta
 
-
-# Descripción de la función: suma los pesos de una ruta dada.
-# Parámetros: grafo (dict de adyacencia), ruta (lista de nodos consecutivos).
-# Resultado esperado: costo total (int); INFINITO si la ruta está vacía.
-# Ejemplo: costo_de_ruta(GRAFO, ["P", "A"]) -> 350
+# Suma los pesos de las aristas que forman la ruta.
 def costo_de_ruta(grafo, ruta):
     if not ruta:
         return INFINITO
@@ -129,11 +121,8 @@ def dijkstra(grafo, origen, destino):
 
     return _resultado(grafo, origen, destino, distancias, predecesores, extraidos, relajaciones)
 
-
-# Descripción de la función: Dijkstra con cola de prioridad heapq (O((V+E) log V)).
-# Parámetros: grafo (dict de adyacencia), origen, destino.
-# Resultado esperado: mismo formato que dijkstra().
-# Ejemplo: dijkstra_heap(GRAFO, "P", "V")["costo"] -> 1310
+# Dijkstra utilizando una cola de prioridad para seleccionar el siguiente nodo.
+# Su complejidad es O((V + E) log V).
 def dijkstra_heap(grafo, origen, destino):
     validar_entrada(grafo, origen, destino)
     distancias = {nodo: INFINITO for nodo in grafo}
